@@ -122,7 +122,46 @@
     return { hex: hex || color.hex, labelJa: color ? color.labelJa : hex };
   }
 
+  // Only an explicitly adjusted HEX is printed. Dictionary HEX values are swatches.
+  function cleanDecorationColors(items) {
+    if (!Array.isArray(items)) return;
+    items.forEach(function (item) {
+      if (!item || item.color === undefined) return;
+      var c = item.color;
+      if (c && c.mode === 'linked' && C.util.byId(C.data.colorRoles, c.role)) {
+        item.color = { mode: 'linked', role: c.role };
+      } else if (c && c.mode === 'custom') {
+        item.color = { mode: 'custom' };
+        if (C.util.byId(C.data.colors, c.id)) item.color.id = c.id;
+        var hex = normalizeHex(c.hex);
+        if (hex) item.color.hex = hex;
+      } else delete item.color;
+    });
+  }
+
+  function decorationColor(item, palette) {
+    var c = item.color;
+    if (!c) return null;
+    var linked = c.mode === 'linked';
+    var color = C.util.byId(C.data.colors, linked ? palette[c.role] : c.id);
+    var hex = normalizeHex(linked ? palette.hexColors && palette.hexColors[c.role] : c.hex);
+    return color || hex ? { name: color, hex: hex } : null;
+  }
+
+  function decorationColorText(item, palette, includeHex, japanese) {
+    var color = decorationColor(item, palette);
+    if (!color) return '';
+    var name = color.name;
+    var hex = includeHex && color.hex;
+    if (japanese) return [name && name.labelJa + '（' + name.promptEn + '）', hex].filter(Boolean).join(' ');
+    if (hex) return (name ? name.promptEn : 'custom color') + ' (' + hex + ')';
+    return name ? name.promptEn : '';
+  }
+
   C.hex = {
+    cleanDecorationColors: cleanDecorationColors,
+    decorationColor: decorationColor,
+    decorationColorText: decorationColorText,
     swatch: swatch,
     normalize: normalizeHex,
     cleanPalette: cleanPalette,

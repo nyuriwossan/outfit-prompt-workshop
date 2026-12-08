@@ -268,6 +268,7 @@
       });
       if (!Array.isArray(o.materials.patterns)) o.materials.patterns = [];
       if (!Array.isArray(o.decorations.items)) o.decorations.items = [];
+      CPW.hex.cleanDecorationColors(o.decorations.items);
       var dens = Number(o.decorations.density);
       o.decorations.density = isNaN(dens) ? 2 : Math.min(5, Math.max(0, Math.round(dens)));
 
@@ -589,6 +590,7 @@
   function outfitForStorage(outfit) {
     var copy = util.clone(outfit);
     if (copy.palette) CPW.hex.cleanPalette(copy.palette);
+    if (copy.decorations) CPW.hex.cleanDecorationColors(copy.decorations.items);
     return copy;
   }
 
@@ -1705,7 +1707,6 @@
 
   function buildDecorations(host) {
     function items() { return state.outfit.decorations.items; }
-    function setItems(next) { state.set('decorations.items', next); }
     function weightUsed() {
       return items().reduce(function (sum, it) {
         var d = util.byId(D.decorations, it.type);
@@ -1739,128 +1740,38 @@
       });
       dens.appendChild(drow);
       var budget = D.decorationDensity[o.decorations.density].budget;
-      var used = Math.round(weightUsed() * 10) / 10;
-      dens.appendChild(ui.el('p', {
-        class: 'field-note' + (used > budget ? ' field-note--over' : ''),
-        text: '選んだ装飾の量：' + used + ' / この密度の目安：' + budget + (used > budget ? '（目安を超えています）' : '')
-      }));
+      var weightNote = ui.el('p', {class: 'field-note'});
+      dens.appendChild(weightNote);
       densShell.refresh();
       host.appendChild(densShell.el);
 
-      if(CPW.uiPrefs.get('workshop')==='simple'){
-        host.appendChild(ui.el('p',{class:'p',text:'現在の装飾：'+(items().map(function(x){return util.labelOf(D.decorations,x.type);}).filter(Boolean).join('・')||'なし')}));
-        host.appendChild(ui.el('button',{type:'button',class:'btn',text:'装飾を詳しく設定',onclick:function(){openAdvancedWorkshop('material');}}));return;
-      }
-      // 主役装飾モチーフ（任意。装飾があるか、密度が「華やか」以上のときだけ）
-      if (items().length > 0 || o.decorations.density >= 3) {
-        host.appendChild(selectField({
-          labelJa: '主役装飾モチーフ', optional: true, fkey: 'decorations.focalMotif',
-          noteJa: '衣装の上で繰り返す具体的な形。コンセプトの「主テーマ」とは別物で、こちらは装飾位置と視覚的な焦点に効く。',
-          items: function () { return D.decorations; },
-          get: function () { return o.decorations.focalMotif; },
-          set: function (id, sel) { state.set('decorations.focalMotif', sel ? null : id); }
-        }));
-      }
+      var motif = selectField({
+        labelJa: '主役装飾モチーフ', optional: true, fkey: 'decorations.focalMotif',
+        noteJa: '衣装の上で繰り返す具体的な形を選びます。',
+        items: function () { return D.decorations; },
+        get: function () { return state.outfit.decorations.focalMotif; },
+        set: function (id, sel) { state.set('decorations.focalMotif', sel ? null : id); }
+      });
+      host.appendChild(motif);
 
       // 装飾は一件ごとに位置と紐付ける
       var listShell = foldShell({
         key: 'decorations.items', labelJa: '装飾の中身', badgeJa: '一件ずつ', path: 'decorations.items',
-        noteJa: '装飾は一件ごとに「種類」と「位置」を紐付けて登録します。',
+        noteJa: '各行を開いて、種類・位置・色を編集できます。',
         status: function () {
           var its = items();
           return { filled: its.length > 0, summaryJa: its.length ? '装飾' + its.length + '件：' + its.slice(0, 2).map(function (x) { return util.labelOf(D.decorations, x.type, '種類未選択'); }).join('・') + (its.length > 2 ? ' ほか' : '') : '' };
         }
       });
-      var list = listShell.content;
-
-      items().forEach(function (item, idx) {
-        var card = ui.el('div', { class: 'deco-item' });
-        var d = util.byId(D.decorations, item.type);
-        card.appendChild(ui.el('div', { class: 'deco-head' }, [
-          ui.el('span', { class: 'deco-index', text: '装飾 ' + (idx + 1) }),
-          ui.el('button', {
-            type: 'button', class: 'btn btn--sm btn--danger', text: '外す',
-            'data-fkey': 'deco:' + idx + ':remove',
-            onclick: function () { setItems(items().filter(function (_, i) { return i !== idx; })); draw(); }
-          })
-        ]));
-
-        var patch = function (key, v) {
-          var next = util.clone(items());
-          next[idx][key] = v;
-          setItems(next);
-        };
-
-        card.appendChild(ui.el('p', { class: 'field-sub', text: '種類' }));
-        var trow = ui.el('div', { class: 'chips' });
-        var decoGroup = null;
-        D.decorations.forEach(function (opt) {
-          if (opt.groupJa !== decoGroup) {
-            if (trow.childNodes.length) card.appendChild(trow);
-            card.appendChild(ui.el('p', { class: 'option-group', text: opt.groupJa }));
-            trow = ui.el('div', { class: 'chips' }); decoGroup = opt.groupJa;
-          }
-          var sel = item.type === opt.id;
-          var key = 'deco:' + idx + ':type:' + opt.id;
-          var b = ui.el('button', {
-            type: 'button', class: 'chip' + (sel ? ' is-selected' : ''),
-            'aria-pressed': sel ? 'true' : 'false', 'data-fkey': key, text: opt.labelJa
-          });
-          b.addEventListener('click', function () { patch('type', sel ? null : opt.id); draw(); focusBack(host, key); });
-          trow.appendChild(b);
-        });
-        card.appendChild(trow);
-
-        card.appendChild(ui.el('p', { class: 'field-sub', text: '位置（複数可）' }));
-        var prow = ui.el('div', { class: 'chips' });
-        D.decorationPlacements.forEach(function (pl) {
-          if (!CPW.decorationPlacementAllowed(o, pl.id)) return;
-          var sel = (item.placements || []).indexOf(pl.id) >= 0;
-          var key = 'deco:' + idx + ':place:' + pl.id;
-          var b = ui.el('button', {
-            type: 'button', class: 'chip' + (sel ? ' is-selected' : ''),
-            'aria-pressed': sel ? 'true' : 'false', 'data-fkey': key, text: pl.labelJa
-          });
-          b.addEventListener('click', function () {
-            var ps = (item.placements || []).slice();
-            var i = ps.indexOf(pl.id);
-            if (i >= 0) ps.splice(i, 1); else ps.push(pl.id);
-            patch('placements', ps); draw(); focusBack(host, key);
-          });
-          prow.appendChild(b);
-        });
-        card.appendChild(prow);
-
-        [['role', '役割', D.decorationRoles], ['size', '大きさ', D.decorationSizes], ['quantity', '数量', D.decorationQuantities]].forEach(function (tri) {
-          card.appendChild(ui.el('p', { class: 'field-sub', text: tri[1] }));
-          var row = ui.el('div', { class: 'chips' });
-          tri[2].forEach(function (opt) {
-            var sel = item[tri[0]] === opt.id;
-            var key = 'deco:' + idx + ':' + tri[0] + ':' + opt.id;
-            var b = ui.el('button', {
-              type: 'button', class: 'chip' + (sel ? ' is-selected' : ''),
-              'aria-pressed': sel ? 'true' : 'false', 'data-fkey': key, text: opt.labelJa
-            });
-            b.addEventListener('click', function () { patch(tri[0], opt.id); draw(); focusBack(host, key); });
-            row.appendChild(b);
-          });
-          card.appendChild(row);
-        });
-
-        if (d && (item.placements || []).length === 0) {
-          card.appendChild(ui.el('p', { class: 'field-note', text: '位置が未指定のままでは、どこに付くかが出力に反映されません。' }));
-        }
-        list.appendChild(card);
-      });
-
-      list.appendChild(ui.el('button', {
-        type: 'button', class: 'btn btn--sm', text: '＋ 装飾を足す',
-        onclick: function () {
-          setItems(items().concat([{ type: null, placements: [], role: 'support', size: 'medium', quantity: 'few' }]));
-          draw();
-        }
-      }));
-      listShell.refresh();
+      function refreshDetails() {
+        var used = Math.round(weightUsed() * 10) / 10;
+        weightNote.classList.toggle('field-note--over', used > budget);
+        weightNote.textContent = '選んだ装飾の量：' + used + ' / この密度の目安：' + budget + (used > budget ? '（目安を超えています）' : '');
+        motif.hidden = !items().length && o.decorations.density < 3 && !o.decorations.focalMotif;
+        listShell.refresh();
+      }
+      listShell.content.appendChild(CPW.decorationEditor.list(refreshDetails));
+      refreshDetails();
       host.appendChild(listShell.el);
     }
     draw();
@@ -2304,6 +2215,7 @@
     root.innerHTML = '';
     root.appendChild(buildHeaderInner());
     refreshSectionSummaries();
+    CPW.decorationEditor.refresh();
     var sample = document.getElementById('outfit-sample');
     if (sample) sample.replaceWith(CPW.atelier.sample());
     var checks = document.getElementById('bb-checks');
@@ -2848,8 +2760,10 @@
     push('主役装飾モチーフ', util.labelOf(D.decorations, o.decorations.focalMotif));
     o.decorations.items.forEach(function (it, i) {
       if (!it.type) return;
+      var color = CPW.hex.decorationColorText(it, o.palette, includeHex, true);
       push('装飾 ' + (i + 1), [
         util.labelOf(D.decorations, it.type),
+        color && '色：' + color,
         (it.placements || []).length ? '位置：' + it.placements.map(function (p) { return util.labelOf(D.decorationPlacements, p); }).join('・') : '位置：未設定',
         util.labelOf(D.decorationRoles, it.role),
         '大きさ：' + util.labelOf(D.decorationSizes, it.size),
@@ -2900,10 +2814,13 @@
     return param === 'presentation' ? 'pose' : '';
   }
 
+  var lastOutputTab = store._read('cpw:lastOutputTab', null);
+  var includeHex = store._read('cpw:showPaletteHex', false) === true;
   routes['/output'] = function (params) {
     var studioView = {section:studioSection(params && params[0]), open:{}, query:'', category:'', message:''};
-    var outputTab = 'short';
-    var includeHex = store._read('cpw:showPaletteHex', false) === true;
+    var formats = [['short', '短縮版'], ['detailed', '詳細版'], ['structure', '日本語構造一覧'], ['markdown', 'Markdown']];
+    var outputTab = lastOutputTab && lastOutputTab.outfitId === state.outfit.id && formats.some(function (f) { return f[0] === lastOutputTab.tab; })
+      ? lastOutputTab.tab : 'short';
     var host = ui.el('div', { id: 'output-host' });
 
     function draw() {
@@ -2918,12 +2835,18 @@
       var gen = CPW.generator;
 
       var tabs = ui.el('div', { class: 'tabs output-tabs' });
-      [['short', '短縮版'], ['detailed', '詳細版'], ['structure', '日本語構造一覧'], ['markdown', 'Markdown']].forEach(function (t) {
+      formats.forEach(function (t) {
         var on = outputTab === t[0];
         tabs.appendChild(ui.el('button', {
           type: 'button', class: 'tab' + (on ? ' is-active' : ''),
           'aria-pressed': on ? 'true' : 'false', 'data-fkey': 'tab:' + t[0], text: t[1],
-          onclick: function () { outputTab = t[0]; draw(); focusBack(host, 'tab:' + t[0]); }
+          onclick: function () {
+            outputTab = t[0];
+            lastOutputTab = {outfitId: state.outfit.id, tab: outputTab};
+            store._write('cpw:lastOutputTab', lastOutputTab);
+            draw();
+            focusBack(host, 'tab:' + t[0]);
+          }
         }));
       });
       host.appendChild(tabs);
@@ -2973,6 +2896,7 @@
       resultCard.setAttribute('aria-label', '生成結果');
       resultCard.tabIndex = 0;
       host.appendChild(resultCard);
+      host.appendChild(ui.el('a', {class: 'btn', href: '#/workshop/decorations', text: '装飾を編集'}));
       host.appendChild(CPW.presentationStudio.editor(o, draw, studioView, function () {
         var copy = host.querySelector('[data-fkey="copy:' + outputTab + '"]');
         copy.scrollIntoView({block:'center'});
@@ -3146,9 +3070,11 @@
     return { route: '/' + segs[0], params: segs.slice(1) };
   };
 
-  function render() {
+  function render(navigating) {
     if (!appRoot) return;
     var parsed = CPW.parseHash(location.hash);
+    var editDecorations = navigating && parsed.route === '/workshop' && parsed.params[0] === 'decorations';
+    if (editDecorations) CPW.uiPrefs.set('workshop', 'simple');
     var view = routes[parsed.route] || routes[''];
     appRoot.innerHTML = '';
     var finishing = parsed.route === '/output' || parsed.route === '/presentation';
@@ -3157,8 +3083,8 @@
     if (parsed.route !== '/library') appRoot.appendChild(CPW.atelier.progress(step));
     appRoot.appendChild(view(parsed.params));
     var entrySection = parsed.route === '/presentation' ? 'pose' : finishing && studioSection(parsed.params[0]);
-    if (entrySection) {
-      var editorTitle = document.getElementById('open-' + entrySection);
+    if (entrySection || editDecorations) {
+      var editorTitle = document.getElementById(editDecorations ? 'decoration-heading' : 'open-' + entrySection);
       editorTitle.focus({preventScroll:true});
       editorTitle.scrollIntoView({block:'start'});
     } else global.scrollTo(0, 0);
@@ -3183,12 +3109,12 @@
     global.addEventListener('hashchange', function () {
       // Same-screen redraws must retain save/import/duplicate feedback.
       ui.dismissToast();
-      render();
+      render(true);
       var heading = appRoot.querySelector('h1') || appRoot.querySelector('.page-title');
       if (heading && !appRoot.contains(document.activeElement)) { heading.tabIndex = -1; heading.focus({preventScroll: true}); }
     });
     global.addEventListener('beforeunload', function () { if (autosave.pending()) store.saveDraft(state.outfit); });
-    render();
+    render(true);
   }
 
   if (typeof document !== 'undefined') {

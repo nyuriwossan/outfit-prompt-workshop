@@ -76,7 +76,7 @@
     return false;
   }
 
-  function compress(list) {
+  function compress(list, keep) {
     var seen = {}, out = [];
     list.filter(Boolean).map(function (s) { return String(s).trim(); }).filter(Boolean).forEach(function (p) {
       var k = p.toLowerCase();
@@ -86,6 +86,7 @@
     });
     var wordSets = out.map(words);
     return out.filter(function (p, i) {
+      if (keep && keep.includes(p)) return true;
       for (var j = 0; j < out.length; j++) {
         if (i === j) continue;
         if (wordSets[j].length <= wordSets[i].length) continue;
@@ -233,11 +234,11 @@
     });
   }
 
-  function decorationPhrase(item, opts) {
+  function decorationPhrase(item, color, detailed) {
     var d = U.byId(D.decorations, item.type);
     if (!d) return null;
     var name = d.shortPrompt;
-    if (opts && opts.detailed) {
+    if (detailed) {
       var size = en(D.decorationSizes, item.size);
       var qty = U.byId(D.decorationQuantities, item.quantity);
       var qtyWord = null;
@@ -245,8 +246,8 @@
         name = qty.id === 'single' ? singularizeLastWord(name) : pluralizeLastWord(name);
         qtyWord = qty.shortPrompt;
       }
-      name = [qtyWord, size, name].filter(Boolean).join(' ');
-    }
+      name = [qtyWord, size, color, name].filter(Boolean).join(' ');
+    } else if (color) name = color + ' ' + name;
     var place = placementPhrase(item.placements, d.prep || 'on');
     return place ? name + ' ' + place : name;   // 位置が無ければ装飾名だけ。前置詞を宙に浮かせない。
   }
@@ -692,9 +693,12 @@
     return { short: sh, detailed: individual ? de : (de.length ? [joinAnd(de)] : []) };
   }
 
-  function blockDecorations(o, individual) {
+  function blockDecorations(o, individual, includeHex) {
     var closure=hasInspiration(o)?en((U.byId(D.partSlots,'closure')||{}).options,o.parts.closure):null;
-    var items = (o.decorations.items || []).filter(function (i) { return !!i.type && !(closure && en(D.decorations,i.type)===closure && !(i.placements||[]).length); }).map(function (i) {
+    var items = o.decorations.items.filter(function (i) {
+      return i.type && !(closure && en(D.decorations, i.type) === closure && !(i.placements || []).length &&
+        !CPW.hex.decorationColorText(i, o.palette, includeHex));
+    }).map(function (i) {
       var copy = U.clone(i);
       copy.placements = (i.placements || []).filter(function (p) { return CPW.decorationPlacementAllowed(o,p); });
       return copy;
@@ -711,8 +715,15 @@
       return rank(a) - rank(b);
     });
 
-    var sh = ordered.map(function (i) { return decorationPhrase(i, { detailed: false }); }).filter(Boolean);
-    var de = ordered.map(function (i) { return decorationPhrase(i, { detailed: true }); }).filter(Boolean);
+    var sh = [], de = [];
+    ordered.forEach(function (item) {
+      var color = CPW.hex.decorationColorText(item, o.palette, includeHex);
+      var shortName = decorationPhrase(item, color, false);
+      if (shortName) {
+        sh.push(shortName);
+        de.push(decorationPhrase(item, color, true));
+      }
+    });
 
     if (focal && !items.some(function (i) { return i.type === focal.id; })) {
       sh.unshift(focal.shortPrompt);
@@ -971,7 +982,7 @@
       creature: blockCreature(o),
       materials: blockMaterials(o),
       condition: blockCondition(o, individual),
-      decorations: blockDecorations(o, individual),
+      decorations: blockDecorations(o, individual, includeHex),
       theme: blockTheme(o),
       conceptInspiration: blockConceptInspiration(o),
       specialParts: blockSpecialParts(o),
@@ -1004,12 +1015,17 @@
   }
 
   function short(outfit, includeHex) {
-    var b = blocks(outfit, includeHex);
+    var o = S.normalize(outfit);
+    var b = outfitBlocks(o, false, includeHex);
     var list = [];
     BLOCK_ORDER.forEach(function (k) { list = list.concat(b[k].short); });
-    var out = compress(list);
+    // A plain bow and a colored bow can be separate items, even at the same position.
+    var coloredItems = o.decorations.items.some(function (item) {
+      return item.type && CPW.hex.decorationColorText(item, o.palette, includeHex);
+    });
+    var out = compress(list, coloredItems ? b.decorations.short : null);
     var body = tidy(out.join(', ')).replace(/[.,\s]+$/, '');
-    var extra = userTags(S.normalize(outfit));
+    var extra = userTags(o);
     if (!body) return extra;                       // 本文が空でもタグだけは出す
     return extra ? body + ', ' + extra : body;     // タグ形式なので末尾ピリオドは付けない
   }

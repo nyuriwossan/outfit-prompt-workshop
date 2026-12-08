@@ -2,7 +2,7 @@
 (function (root, C) {
   'use strict';
   var H = C.hex,
-    E = C.ui.el;
+    E = C.ui.el, D = C.data;
   var $ = function (id) {
     return document.getElementById(id);
   };
@@ -10,22 +10,36 @@
     commit;
   var dialog = $('hex-dialog');
 
-  function control(role, redraw) {
-    var palette = C.state.outfit.palette;
-    var name = C.util.byId(C.data.colors, palette[role]);
-    var hex = palette.hexColors && palette.hexColors[role];
+  function roleSource(role, label) {
+    return {
+      key: role, label: label || C.util.labelOf(D.colorRoles, role),
+      read: function () {
+        var p = C.state.outfit.palette;
+        return { id: p[role], hex: p.hexColors && p.hexColors[role] };
+      },
+      setName: function (id) { C.state.set('palette.' + role, id); },
+      setHex: function (value) {
+        var colors = Object.assign({}, C.state.outfit.palette.hexColors);
+        if (value) colors[role] = value;
+        else delete colors[role];
+        C.state.set('palette.hexColors', colors);
+      }
+    };
+  }
+
+  function hexControl(source, redraw) {
+    var value = source.read();
+    var name = C.util.byId(D.colors, value.id);
+    var hex = value.hex;
     var button = E('button', {
       type: 'button',
       class: 'btn hex-open',
-      'data-hex-open': role,
+      'data-hex-open': source.key,
       onclick: function () {
-        openPicker(role, name, hex, function (value) {
-          var colors = Object.assign({}, C.state.outfit.palette.hexColors);
-          if (value) colors[role] = value;
-          else delete colors[role];
-          C.state.set('palette.hexColors', colors);
+        openPicker(source.label, name, hex, function (value) {
+          source.setHex(value);
           redraw();
-          document.querySelector('[data-hex-open="' + role + '"]').focus({ preventScroll: true });
+          document.querySelector('[data-hex-open="' + source.key + '"]').focus({ preventScroll: true });
         });
       }
     });
@@ -42,6 +56,90 @@
         : null
     ]);
   }
+  // A swatch-based quick picker; the selected value stays in the existing outfit schema.
+  function swatchPicker(source) {
+    var role = source.key, label = source.label;
+    var holder = E('div', {class: 'quick-color', 'data-color-picker': role});
+    var details = E('details', {class: 'quick-color-picker'});
+    var summary = E('summary', {class: 'quick-color-summary'});
+    var panel = E('div', {class: 'quick-color-panel'});
+    var query = E('input', {type: 'search', class: 'quick-color-search',
+      placeholder: '色名・英語名・HEXで検索', 'aria-label': label + 'の色を検索'});
+    var family = E('select', {class: 'cf-select', 'aria-label': label + 'の色系統'});
+    family.appendChild(E('option', {value: 'popular', text: 'よく使う色'}));
+    family.appendChild(E('option', {value: 'all', text: 'すべての色'}));
+    D.colorFamilies.forEach(function (f) {
+      family.appendChild(E('option', {value: f.id, text: f.labelJa}));
+    });
+    var grid = E('div', {class: 'quick-color-grid', role: 'group', 'aria-label': label + 'の候補'});
+    var popular = ['pure_white','warm_ivory','jet_black','charcoal_gray',
+      'deep_crimson','rose_red','blush_pink','antique_gold',
+      'forest_green','sage_green','teal','sky_blue','deep_navy',
+      'royal_purple','dusty_lavender','warm_brown','sand_beige','polished_silver'];
+    function current() { return C.util.byId(D.colors, source.read().id); }
+    function updateSummary() {
+      var color = current();
+      custom.replaceChildren(hexControl(source, updateSummary));
+      var dot = E('i', {class: 'quick-color-dot', 'aria-hidden': 'true'});
+      if (color) {
+        dot.style.backgroundColor = color.hex;
+        dot.style.backgroundImage = 'none'; // Do not mask a selected swatch with the unset checkerboard.
+      }
+      summary.replaceChildren(dot, E('span', {text: color ? '色見本から選ぶ · ' + color.labelJa + ' (' + color.hex + ')' : '色見本から選ぶ'}));
+    }
+    function redraw() {
+      var search = query.value.trim().toLowerCase(), active = current();
+      grid.replaceChildren();
+      var matches = D.colors.filter(function (c) {
+        if (search) return [c.labelJa, c.promptEn, c.hex].some(function (v) {
+          return String(v || '').toLowerCase().includes(search);
+        });
+        if (family.value === 'all') return true;
+        if (family.value === 'popular') return popular.indexOf(c.id) >= 0 || !!active && active.id === c.id;
+        return c.family === family.value;
+      });
+      if (!matches.length) grid.appendChild(E('p', {class: 'p p--note', text: '該当する色がありません'}));
+      matches.forEach(function (c) {
+        var tile = E('i', {class: 'quick-color-tile', 'aria-hidden': 'true'});
+        tile.style.backgroundColor = c.hex;
+        var on = !!active && active.id === c.id;
+        var b = E('button', {type: 'button', class: 'quick-color-option' + (on ? ' is-selected' : ''),
+          'data-color-option': role + ':' + c.id,
+          'aria-label': c.labelJa + ' (' + c.hex + ')', 'aria-pressed': String(on)},
+          [tile, E('span', {text: c.labelJa})]);
+        b.addEventListener('click', function () {
+          source.setName(c.id);
+          updateSummary();
+          details.open = false;
+          summary.focus({preventScroll: true});
+        });
+        grid.appendChild(b);
+      });
+    }
+    query.addEventListener('input', redraw);
+    family.addEventListener('change', redraw);
+    var clear = E('button', {type: 'button', class: 'btn btn--sm', text: '色見本の選択を解除'});
+    clear.addEventListener('click', function () {
+      source.setName(null);
+      updateSummary();
+      details.open = false;
+      summary.focus({preventScroll: true});
+    });
+    details.addEventListener('toggle', function () { if (details.open) redraw(); });
+    panel.appendChild(query);
+    panel.appendChild(family);
+    panel.appendChild(grid);
+    panel.appendChild(clear);
+    details.appendChild(summary);
+    details.appendChild(panel);
+    holder.appendChild(E('span', {class: 'quick-color-title', text: label}));
+    holder.appendChild(details);
+    var custom = E('div');
+    holder.appendChild(custom);
+    updateSummary();
+    return holder;
+  }
+
   function pickHex() {
     return H.fromHsv(pick);
   }
@@ -96,11 +194,11 @@
     $('hex-dialog-input').setAttribute('aria-invalid', String(on));
   }
 
-  function openPicker(role, color, hex, onCommit) {
+  function openPicker(label, color, hex, onCommit) {
     var reference = color && color.hex;
     commit = onCommit;
     pick = { h: 0, s: 0, v: 0.5 };
-    $('hex-dialog-title').textContent = C.util.labelOf(C.data.colorRoles, role) + 'の色を調整';
+    $('hex-dialog-title').textContent = label + 'の色を調整';
     $('hex-preview-name').textContent = color ? '色名：' + color.labelJa : '色名：未指定';
     $('hex-reference').hidden = !reference;
     $('hex-reference').onclick = function () {
@@ -128,7 +226,8 @@
       top = vv ? vv.offsetTop : 0;
     dlg.style.setProperty('--hex-vv-h', Math.max(0, Math.floor(h - PAD * 2)) + 'px');
     dlg.classList.add('vv-fit');
-    dlg.style.top = Math.round(top + Math.max(PAD, (h - dlg.offsetHeight) / 2)) + 'px';
+    dlg.style.setProperty('--hex-vv-top', top + 'px');
+    dlg.style.setProperty('--hex-vv-center', h / 2 + 'px');
     // キーボード表示中は、入力中の欄がスクロール領域内で見えるようにする（ページ全体は動かさない）。
     var el = document.activeElement,
       body = $('hex-dialog-body');
@@ -249,5 +348,9 @@
     document.body.classList.remove('hex-modal-open');
     watchViewport(false);
   });
-  C.palettePicker = { control: control };
+  C.palettePicker = {
+    roleSource: roleSource,
+    swatches: swatchPicker,
+    control: function (role, redraw) { return hexControl(roleSource(role), redraw); }
+  };
 })(window, window.CPW);

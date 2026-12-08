@@ -14,7 +14,7 @@
   var workshopGroups=[
     ['concept','コンセプト詳細',['concept.worldview','concept.primaryStyle','concept.primaryThemeMotif','concept.era','concept.occasion','concept.season','concept.role','concept.secondaryStyles','concept.secondaryThemeMotifs','concept.attribute.id']],
     ['structure','衣装構造・仕立て',['silhouette.fit','silhouette.length','garment.wearRole','garment.layers','silhouette.upperVolume','silhouette.lowerVolume','silhouette.waist','silhouette.symmetry']],
-    ['material','素材・装飾詳細',['materials.patterns','decorations.density','materials.secondary','materials.trim','materials.transparency','materials.surface','materials.thickness','decorations.items']],
+    ['material','素材・装飾詳細',['materials.patterns','decorations.density','materials.secondary','materials.trim','materials.transparency','materials.surface','materials.thickness']],
     ['palette','配色詳細',['palette.scheme']],['styling','着こなし',['styling.items']],['condition','状態・加工',['condition.items']],['special','特殊パーツ',['specialParts']]
   ];
   var conceptGroups=[['secondary','副題',['secondary.motifId','secondary.customMotif','blendMode']],['context','世界・人物',['context.worldviewId','context.eraId','context.roleId','context.occasionId','context.storyStateIds']],['design','デザイン詳細',['designLanguages','interpretationMode']],['finish','反映の詳細',['exclusions','placements','foodApplications','exposure']],['specific','題材の詳細',['traditional.treatmentId','traditional.qipaoNecklineId','traditional.qipaoLengthId','traditional.qipaoSlitId','traditional.qipaoDrapeId','idolStyleId','artNouveauShapeId']]];

@@ -875,10 +875,14 @@ body {
 .hex-dialog {
   position: fixed; padding: 0; border: 1px solid var(--line); border-radius: var(--radius);
   background: var(--surface); color: var(--ink); max-height: calc(100vh - 20px);
-  max-height: var(--hex-vv-h, calc(100dvh - 20px)); overflow: hidden;
+  max-height: min(var(--hex-vv-h, 100dvh), calc(100dvh - 20px)); overflow: hidden;
 }
 .hex-dialog[open] { display: flex; flex-direction: column; }
-.hex-dialog.vv-fit { inset: auto 0; margin: 0 auto; }
+.hex-dialog.vv-fit {
+  inset: auto 0; margin: 0 auto;
+  top: calc(var(--hex-vv-top) + min(var(--hex-vv-center), 50dvh));
+  transform: translateY(-50%);
+}
 .hex-dialog::backdrop { background: rgba(23, 37, 29, .62); }
 .hex-dialog-head { background: #23483c; color: #fffaf0; padding: 10px 18px; }
 .hex-dialog-head h2 { margin: 0; font: 600 20px/1.5 var(--serif); }
@@ -895,3 +899,15 @@ body {
 .hex-dialog-actions button { flex: 1; min-width: 0; padding-inline: 4px; }
 .hex-dialog [hidden] { display: none; }
 .hex-message { color: var(--wine); margin: 0; }
+
+.quick-decorations { grid-column: 1 / -1; min-width: 0; }
+.deco-summary { display: flex; gap: 12px; align-items: center; justify-content: space-between; cursor: pointer; }
+.deco-description { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-width: 0; overflow-wrap: anywhere; }
+.deco-description strong { flex-basis: 100%; }
+.deco-color { display: inline-flex; align-items: center; gap: 5px; }
+.deco-action { color: var(--accent); flex: none; }
+.deco-fields { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.deco-fields .field-sub { margin: 0; }
+.deco-fields select { max-width: 100%; }
+.deco-fields > .btn { justify-self: start; }
+.deco-attributes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
